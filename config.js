@@ -1,12 +1,12 @@
 module.exports = {
   prefix: "!",
-  // GitHub Actions Secret (SESSION_ID) use karanawa; local test walata fallback
-  sessionId: process.env.SESSION_ID || "",
-  // Owner numbers (digits only)
-  ownerNumbers: (process.env.OWNER_NUMBERS || "94760860835")
-    .split(",")
-    .map((s) => s.replace(/\D/g, ""))
-    .filter(Boolean),
+
+  // Pair site eken ganna MEGA Session ID eka kelinma methana danna (e.g. "AbCdEf#key123")
+  sessionId: "",
+
+  // Owner numbers (digits only, comma/array ekak widiyata - e.g. ["94760860835"])
+  ownerNumbers: ["94760860835"],
+
   authDir: "./auth_info",
   dataDir: "./data",
   keywords: ["happy", "new", "year", "සුභ", "සුබ", "වේවා"],
