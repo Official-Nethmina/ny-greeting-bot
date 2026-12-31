@@ -20,15 +20,16 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: "npm"
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install
 
       - name: Run WhatsApp Greeting Bot
         run: timeout 320m node index.js || true
@@ -38,5 +39,8 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/ || true
-          git diff --staged --quiet || git commit -m "chore: update greeting stats and templates"
-          git push || true
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: update greeting stats and templates"
+            git pull --rebase --autostash origin HEAD || true
+            git push || true
+          fi
