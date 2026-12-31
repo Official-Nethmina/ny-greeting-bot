@@ -22,11 +22,20 @@ const {
 } = require("./store");
 
 const processingChats = new Set();
+let activeSock = null;
+let reconnectTimer = null;
 
 function formatStatsMessage(stats, statusText = "Active") {
-  const uniqueChats = fs.existsSync(path.join(config.dataDir, "sent_chats.json"))
-    ? JSON.parse(fs.readFileSync(path.join(config.dataDir, "sent_chats.json"), "utf8")).length
-    : 0;
+  const sentChatsPath = path.join(config.dataDir, "sent_chats.json");
+  let uniqueChats = 0;
+  try {
+    if (fs.existsSync(sentChatsPath)) {
+      const parsed = JSON.parse(fs.readFileSync(sentChatsPath, "utf8"));
+      uniqueChats = Array.isArray(parsed) ? parsed.length : 0;
+    }
+  } catch {
+    uniqueChats = 0;
+  }
 
   const now = new Date().toLocaleString("en-GB", {
     timeZone: "Asia/Colombo",
@@ -85,7 +94,9 @@ function isOwnerMessage(sock, msg, remoteJid) {
   const senderDigits = normalizeDigits(sender);
   const botDigits = normalizeDigits(sock.user?.id || "");
   if (botDigits && senderDigits === botDigits) return true;
-  return config.ownerNumbers.includes(senderDigits);
+
+  const allowedOwners = (config.ownerNumbers || []).map((n) => normalizeDigits(String(n)));
+  return allowedOwners.includes(senderDigits);
 }
 
 function matchesWishKeyword(text) {
@@ -102,7 +113,7 @@ function formatGreeting(template, senderName) {
 
 function toInboxJid(input) {
   const trimmed = input.trim();
-  if (trimmed.endsWith("@s.whatsapp.net")) return trimmed;
+  if (trimmed.endsWith("@s.whatsapp.net") || trimmed.endsWith("@lid")) return trimmed;
   const digits = trimmed.replace(/\D/g, "");
   return digits ? `${digits}@s.whatsapp.net` : null;
 }
@@ -118,7 +129,28 @@ async function prepareSession() {
   }
 }
 
+function scheduleReconnect(delayMs = 3000) {
+  if (reconnectTimer) return;
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    startBot().catch((err) => {
+      console.error("Reconnect failed:", err);
+      scheduleReconnect(10000);
+    });
+  }, delayMs);
+}
+
 async function startBot() {
+  if (activeSock) {
+    try {
+      activeSock.ev.removeAllListeners("creds.update");
+      activeSock.ev.removeAllListeners("connection.update");
+      activeSock.ev.removeAllListeners("messages.upsert");
+      activeSock.ws?.close();
+    } catch (_) {}
+    activeSock = null;
+  }
+
   await prepareSession();
 
   const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
@@ -132,6 +164,7 @@ async function startBot() {
     markOnlineOnConnect: false,
     syncFullHistory: false
   });
+  activeSock = sock;
 
   sock.ev.on("creds.update", saveCreds);
 
@@ -145,7 +178,8 @@ async function startBot() {
     if (connection === "close") {
       const code = lastDisconnect?.error?.output?.statusCode;
       if (code !== DisconnectReason.loggedOut) {
-        setTimeout(startBot, 3000);
+        console.log(`Connection closed (${code}). Reconnecting...`);
+        scheduleReconnect(3000);
       } else {
         console.error("Session logged out (401). Generate a new SESSION_ID via pair.js.");
         process.exit(1);
@@ -230,14 +264,12 @@ async function startBot() {
       // Inbox-only auto-greeting
       if (isGroup || msg.key.fromMe) continue;
       if (!matchesWishKeyword(text)) continue;
-
-      // Count every incoming wish message
-      incrementWishReceived();
-      await syncLiveStatsMessage(sock, "Wish Received");
-
       if (hasSentToChat(remoteJid) || processingChats.has(remoteJid)) continue;
 
       processingChats.add(remoteJid);
+      incrementWishReceived();
+      await syncLiveStatsMessage(sock, "Wish Received");
+
       try {
         await sock.sendPresenceUpdate("available", remoteJid).catch(() => {});
 
