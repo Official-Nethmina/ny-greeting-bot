@@ -2,10 +2,10 @@ module.exports = {
   prefix: "!",
 
   // Pair site eken ganna MEGA Session ID eka kelinma methana danna (e.g. "AbCdEf#key123")
-  sessionId: "",
+  sessionId: "juJ10bTY#2bSNcD6tLcjVwnAlU_xMAgf1VvyXQ-O_podPPDlHjzI",
 
   // Owner numbers (digits only, comma/array ekak widiyata - e.g. ["94760860835"])
-  ownerNumbers: ["94760860835"],
+  ownerNumbers: ["94760127262"],
 
   authDir: "./auth_info",
   dataDir: "./data",
